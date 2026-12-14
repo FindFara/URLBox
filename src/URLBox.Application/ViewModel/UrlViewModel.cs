@@ -5,6 +5,7 @@ namespace URLBox.Application.ViewModel
     public class UrlViewModel
     {
         public int Id { get; set; }
+        public bool IsHidden { get; set; }
         public string TeamId { get; set; } = string.Empty;
         public string TeamName { get; set; } = string.Empty;
 

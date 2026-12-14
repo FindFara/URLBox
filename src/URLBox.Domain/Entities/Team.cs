@@ -24,6 +24,7 @@ public sealed class TeamProject
 public sealed class TeamUrl
 {
     public int Id { get; set; }
+    public bool IsHidden { get; set; }
     public string UrlValue { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Environment { get; set; } = string.Empty;

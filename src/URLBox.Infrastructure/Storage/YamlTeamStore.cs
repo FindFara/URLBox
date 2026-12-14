@@ -187,6 +187,13 @@ public sealed class YamlTeamStore : ITeamStore
         if (!id.HasValue) team.Urls.Add(entry);
     });
 
+    public Task SetUrlVisibilityAsync(string teamId, int id, bool isHidden) => ChangeAsync(teamId, team =>
+    {
+        var entry = team.Urls.SingleOrDefault(u => u.Id == id)
+            ?? throw new InvalidOperationException("The requested URL was not found in this team.");
+        entry.IsHidden = isHidden;
+    });
+
     public Task DeleteUrlAsync(string teamId, int id) => ChangeAsync(teamId, team =>
     {
         var entry = team.Urls.SingleOrDefault(u => u.Id == id)

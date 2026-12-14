@@ -14,15 +14,31 @@ namespace URLBox.Presentation.Controllers;
 public class HomeController(ITeamStore store) : Controller
 {
     [AllowAnonymous]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(string? teamId = null)
     {
-        var teamId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var team = teamId is not null ? await store.GetAsync(teamId) : null;
-        var projects = team?.ToProjects() ?? new List<ProjectViewModel>();
+        var currentTeamId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var isAdmin = currentTeamId is not null && User.IsInRole(AppRoles.Administrator);
+        if (!isAdmin && teamId is not null && teamId != currentTeamId) return Forbid();
+        var teams = isAdmin ? await store.GetTeamsAsync() : new();
+        var allTeams = isAdmin && (teamId is null || teamId == "all");
+        var team = isAdmin
+            ? teams.SingleOrDefault(t => t.Id == teamId)
+            : currentTeamId is not null ? await store.GetAsync(currentTeamId) : null;
+        if (isAdmin && !allTeams && team is null) return NotFound();
+        var projects = allTeams
+            ? teams.SelectMany(t => t.ToProjects()).DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList()
+            : team?.ToProjects() ?? new List<ProjectViewModel>();
+        ViewBag.CanSwitchTeams = isAdmin;
+        ViewBag.AllTeams = allTeams;
+        ViewBag.Teams = teams.Select(t => new TeamOptionViewModel { Id = t.Id, Name = t.Name }).ToList();
+        ViewBag.TeamProjects = teams.ToDictionary(t => t.Id, t => t.ToProjects());
         ViewBag.TeamId = team?.Id;
-        ViewBag.TeamName = team?.Name;
+        ViewBag.TeamName = allTeams ? "All teams" : team?.Name;
         ViewBag.Projects = projects;
-        ViewBag.Environments = team?.Environments ?? new List<string>();
+        ViewBag.Environments = allTeams
+            ? teams.SelectMany(t => t.Environments!).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            : team?.Environments ?? new List<string>();
         ViewBag.AssignableProjects = projects;
         ViewBag.ManageableProjects = projects;
         ViewBag.CanManageUrls = team is not null;
@@ -31,7 +47,8 @@ public class HomeController(ITeamStore store) : Controller
         ViewBag.LoginError = TempData["LoginError"];
         ViewBag.ShowLoginModal = TempData["ShowLoginModal"];
         ViewBag.LoginReturnUrl = TempData["LoginReturnUrl"];
-        return View(team?.ToUrls() ?? new List<UrlViewModel>());
+        var urls = allTeams ? teams.SelectMany(t => t.ToUrls()).ToList() : team?.ToUrls() ?? new List<UrlViewModel>();
+        return View(isAdmin ? urls : urls.Where(url => !url.IsHidden).ToList());
     }
 
     [HttpPost]

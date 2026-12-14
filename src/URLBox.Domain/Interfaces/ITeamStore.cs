@@ -19,6 +19,7 @@ public interface ITeamStore
     Task DeleteEnvironmentAsync(string teamId, string name);
     Task ReorderEnvironmentsAsync(string teamId, IEnumerable<string> environmentNames);
     Task DeleteUrlAsync(string teamId, int id);
+    Task SetUrlVisibilityAsync(string teamId, int id, bool isHidden);
     Task SaveProjectAsync(string teamId, int? id, string name, string? color = null);
     Task DeleteProjectAsync(string teamId, int id);
 }

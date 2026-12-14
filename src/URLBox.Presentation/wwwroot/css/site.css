@@ -303,6 +303,9 @@ html[data-bs-theme="dark"] .offcanvas {
 }
 
 .team-toolbar-name { max-width: 100%; overflow-wrap: anywhere; }
+.team-selector { color: var(--bs-body-color); cursor: pointer; }
+.team-selector:hover { border-color: var(--bs-primary); }
+.team-selector-menu { max-height: 60vh; overflow-y: auto; max-width: calc(100vw - 2rem); }
 .team-toolbar-actions { justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
 
 .environment-nav {

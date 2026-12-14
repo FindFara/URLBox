@@ -55,6 +55,7 @@
                                     </a>
                                 </th>
                             }
+                            <th scope="col">Visibility</th>
                             <th scope="col">Actions</th>
                         </tr></thead>
                         <tbody>
@@ -62,7 +63,18 @@
                             {
                                 <tr data-project-entry data-projects="@JsonSerializer.Serialize(url.ProjectTags)">
                                     <td>@url.Description</td><td class="text-break">@url.UrlValue</td><td>@url.Environment</td><td><partial name="_ProjectBadges" model="Model.Projects.Where(p => url.ProjectTags.Contains(p.Name))" /></td>
-                                    <td><div class="d-flex justify-content-center gap-1">
+                                    <td><span class="badge @(url.IsHidden ? "text-bg-secondary" : "text-bg-success")">@(url.IsHidden ? "Hidden" : "Visible")</span></td>
+                                    <td><div class="d-flex flex-wrap justify-content-center gap-1">
+                                        <form asp-action="SetUrlVisibility" method="post">
+                                            <input type="hidden" name="teamId" value="@selected.Id" />
+                                            <input type="hidden" name="id" value="@url.Id" />
+                                            <input type="hidden" name="isHidden" value="@((!url.IsHidden).ToString().ToLowerInvariant())" />
+                                            <input type="hidden" name="urlSort" value="@Model.UrlSort" />
+                                            <input type="hidden" name="descending" value="@Model.Descending.ToString().ToLowerInvariant()" />
+                                            <button class="btn btn-sm btn-outline-secondary" type="submit" aria-label="@(url.IsHidden ? "Show " : "Hide ")@url.Description">
+                                                <i class="bi @(url.IsHidden ? "bi-eye" : "bi-eye-slash")" aria-hidden="true"></i> @(url.IsHidden ? "Show" : "Hide")
+                                            </button>
+                                        </form>
                                         <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editUrlModal"
                                                 data-url-id="@url.Id" data-url-team="@url.TeamId" data-url-value="@url.UrlValue" data-url-description="@url.Description"
                                                 data-url-environment="@url.Environment" data-url-projects="@JsonSerializer.Serialize(url.ProjectTags)">Edit</button>

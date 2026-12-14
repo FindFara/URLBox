@@ -12,6 +12,21 @@ namespace URLBox.Presentation.Controllers;
 [Authorize(Roles = AppRoles.Administrator)]
 public class AdminController(ITeamStore store) : Controller
 {
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetUrlVisibility(string teamId, int id, bool isHidden, string urlSort = "description", bool descending = false)
+    {
+        if (!User.IsInRole(AppRoles.Administrator)) return Forbid();
+        try
+        {
+            if (!ModelState.IsValid) throw new InvalidOperationException("Please review the submitted values.");
+            await store.SetUrlVisibilityAsync(teamId, id, isHidden);
+            TempData["StatusMessage"] = isHidden ? "URL hidden from the team page." : "URL is visible on the team page.";
+        }
+        catch (InvalidOperationException ex) { TempData["StatusMessage"] = ex.Message; }
+        return RedirectToAction(nameof(Dashboard), new { teamId, urlSort, descending });
+    }
+
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Backup() => File(await store.CreateBackupAsync(), "application/zip",

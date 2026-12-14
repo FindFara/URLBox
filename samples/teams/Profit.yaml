@@ -1,0 +1,33 @@
+teamId: f1000000000000000000000000000001
+nextUrlId: 4
+nextProjectId: 3
+environments:
+- Dev
+- Stage
+- Prod
+projects:
+- id: 1
+  name: Documentation
+  color: '#2563EB'
+- id: 2
+  name: API
+  color: '#9333EA'
+urls:
+- id: 1
+  urlValue: https://learn.microsoft.com/aspnet/core/
+  description: ASP.NET Core documentation
+  environment: Dev
+  projectIds:
+  - 1
+- id: 2
+  urlValue: https://example.com/staging/api
+  description: Sample staging API
+  environment: Stage
+  projectIds:
+  - 2
+- id: 3
+  urlValue: https://example.com/production/api
+  description: Sample production API
+  environment: Prod
+  projectIds:
+  - 2

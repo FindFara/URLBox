@@ -12,6 +12,7 @@ public static class TeamViewModels
     public static List<UrlViewModel> ToUrls(this Team team) => team.Urls.Select(u => new UrlViewModel
     {
         Id = u.Id,
+        IsHidden = u.IsHidden,
         TeamId = team.Id,
         TeamName = team.Name,
         UrlValue = u.UrlValue,

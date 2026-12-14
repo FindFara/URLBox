@@ -27,8 +27,10 @@ try
         && demo.Projects.All(p => ProjectColor.IsValid(p.Color)), "Existing projects receive distinct default colors");
     var yaml = await File.ReadAllTextAsync(Path.Combine(directory, demo.Name + ".yaml"));
     var legacyYaml = System.Text.RegularExpressions.Regex.Replace(yaml, @"(?m)^environments:\r?\n(?:- [^\r\n]*\r?\n)*", "");
+    legacyYaml = System.Text.RegularExpressions.Regex.Replace(legacyYaml, @"(?m)^\s+isHidden: false\r?\n", "");
     await File.WriteAllTextAsync(Path.Combine(directory, demo.Name + ".yaml"), legacyYaml);
     var legacyRead = await new YamlTeamStore(directory).GetAsync(demo.Id);
+    Check(legacyRead!.Urls.All(u => !u.IsHidden), "Existing URLs are visible by default");
     Check(legacyRead!.Environments!.SequenceEqual(new[] { "Dev", "Stage", "Prod" }) && legacyRead.Urls.Count == 3,
         "Existing YAML without environments retains its URL environment names");
     await File.WriteAllTextAsync(Path.Combine(directory, demo.Name + ".yaml"), yaml);
@@ -129,6 +131,70 @@ try
     Check(await controller.AddUrl("https://forbidden.example.com", "Forbidden", "Dev", new() { "Documentation" }, demo.Id) is ForbidResult, "Teams cannot add URLs to another team");
     Check(await controller.SaveProject("Forbidden", teamId: demo.Id) is ForbidResult && await controller.DeleteProject(1, demo.Id) is ForbidResult, "Project changes cannot cross team boundaries");
     Check((await store.GetAsync(demo.Id))!.Urls[0].Description == demo.Urls[0].Description, "Cross-team requests preserve target data");
+    var visibilityAdmin = AdminControllerFor(admin);
+    var otherTeamBeforeVisibility = await File.ReadAllTextAsync(Path.Combine(directory, custom.Name + ".yaml"));
+    Check(await AdminControllerFor(custom).SetUrlVisibility(demo.Id, 1, true) is ForbidResult,
+        "Regular teams cannot change URL visibility through the admin endpoint");
+    Check(await visibilityAdmin.SetUrlVisibility(demo.Id, 1, true) is RedirectToActionResult
+        && (await new YamlTeamStore(directory).GetAsync(demo.Id))!.Urls.Single(u => u.Id == 1).IsHidden,
+        "Admins can hide a URL and its visibility persists across store instances");
+    var teamPage = (ViewResult)await ControllerFor(demo).Index();
+    Check(((List<URLBox.Application.ViewModel.UrlViewModel>)teamPage.Model!).All(u => u.Id != 1),
+        "Hidden URLs are excluded from the team page model");
+    var adminPage = (ViewResult)await visibilityAdmin.Dashboard(demo.Id);
+    Check(((URLBox.Presentation.Models.AdminDashboardViewModel)adminPage.Model!).Urls.Single(u => u.Id == 1).IsHidden,
+        "Admin dashboard retains hidden URLs with their visibility state");
+    var homeAdmin = ControllerFor(admin);
+    var allTeamPage = (ViewResult)await homeAdmin.Index();
+    var allTeamUrls = (List<URLBox.Application.ViewModel.UrlViewModel>)allTeamPage.Model!;
+    var currentTeams = await store.GetTeamsAsync();
+    Check(allTeamUrls.Count == currentTeams.Sum(t => t.Urls.Count)
+        && allTeamUrls.Any(u => u.TeamId == demo.Id && u.Id == 1 && u.IsHidden)
+        && allTeamUrls.Select(u => (u.TeamId, u.Id)).Distinct().Count() == allTeamUrls.Count,
+        "Admin home includes every team's URLs, including hidden URLs and repeated IDs across teams");
+    Check((bool)homeAdmin.ViewData["AllTeams"]!
+        && ((List<URLBox.Application.ViewModel.TeamOptionViewModel>)homeAdmin.ViewData["Teams"]!).Count == currentTeams.Count
+        && homeAdmin.User.FindFirstValue(ClaimTypes.NameIdentifier) == admin.Id,
+        "Admin team selector lists all teams without changing the signed-in identity");
+    var selectedTeamPage = (ViewResult)await homeAdmin.Index(demo.Id);
+    Check(((List<URLBox.Application.ViewModel.UrlViewModel>)selectedTeamPage.Model!).All(u => u.TeamId == demo.Id)
+        && (string)homeAdmin.ViewData["TeamId"]! == demo.Id
+        && ((List<string>)homeAdmin.ViewData["Environments"]!).SequenceEqual((await fresh.GetAsync(demo.Id))!.Environments!)
+        && ((List<URLBox.Application.ViewModel.ProjectViewModel>)homeAdmin.ViewData["Projects"]!).Count == demo.Projects.Count,
+        "Selecting a team on admin home scopes URLs, projects, environments and management forms to that team");
+    Check(await homeAdmin.Index(Guid.NewGuid().ToString("N")) is NotFoundResult,
+        "Admin team selection rejects missing teams");
+    Check(await ControllerFor(custom).Index(demo.Id) is ForbidResult
+        && await ControllerFor(custom).Index("all") is ForbidResult,
+        "Regular teams cannot browse another team or the all-teams view through the home query");
+    var ownTeamHome = ControllerFor(custom);
+    var ownTeamPage = (ViewResult)await ownTeamHome.Index(custom.Id);
+    Check(((List<URLBox.Application.ViewModel.UrlViewModel>)ownTeamPage.Model!).All(u => u.TeamId == custom.Id && !u.IsHidden)
+        && ((List<URLBox.Application.ViewModel.TeamOptionViewModel>)ownTeamHome.ViewData["Teams"]!).Count == 0,
+        "Regular team home remains scoped to its own visible URLs without a team selector");
+    var emptyTeam = await store.CreateAsync("Empty Home Team", "empty1234");
+    var emptyHome = (ViewResult)await homeAdmin.Index(emptyTeam.Id);
+    Check(((List<URLBox.Application.ViewModel.UrlViewModel>)emptyHome.Model!).Count == 0
+        && (string)homeAdmin.ViewData["TeamId"]! == emptyTeam.Id,
+        "Admin can select an empty team and manage its first environments and projects");
+    await store.DeleteAsync(emptyTeam.Id);
+    var hiddenBackup = System.Text.Encoding.UTF8.GetString(await store.CreateTeamBackupAsync(demo.Id));
+    await visibilityAdmin.SetUrlVisibility(demo.Id, 1, false);
+    Check(((List<URLBox.Application.ViewModel.UrlViewModel>)((ViewResult)await ControllerFor(demo).Index()).Model!).Any(u => u.Id == 1),
+        "Showing a URL restores it to the team page");
+    await store.RestoreTeamBackupAsync(demo.Id, hiddenBackup);
+    Check((await fresh.GetAsync(demo.Id))!.Urls.Single(u => u.Id == 1).IsHidden,
+        "Team backup and restore preserve URL visibility");
+    var hiddenUrl = (await fresh.GetAsync(demo.Id))!.Urls.Single(u => u.Id == 1);
+    await store.SaveUrlAsync(demo.Id, hiddenUrl.Id, hiddenUrl.UrlValue, hiddenUrl.Description, hiddenUrl.Environment, new[] { "Documentation" });
+    Check((await fresh.GetAsync(demo.Id))!.Urls.Single(u => u.Id == 1).IsHidden,
+        "Editing URL details preserves its hidden state");
+    var beforeMissingUrl = await File.ReadAllTextAsync(Path.Combine(directory, demo.Name + ".yaml"));
+    await Reject<InvalidOperationException>(() => store.SetUrlVisibilityAsync(demo.Id, int.MaxValue, true));
+    Check(beforeMissingUrl == await File.ReadAllTextAsync(Path.Combine(directory, demo.Name + ".yaml"))
+        && otherTeamBeforeVisibility == await File.ReadAllTextAsync(Path.Combine(directory, custom.Name + ".yaml")),
+        "Visibility changes target only the selected URL and reject missing URL IDs");
+    await visibilityAdmin.SetUrlVisibility(demo.Id, 1, false);
     var result = await ControllerFor(admin).EditUrl(1, "https://updated.example.com", "Admin edit", "Prod", new() { "Documentation" }, demo.Id);
     Check(result is RedirectToActionResult && (await fresh.GetAsync(demo.Id))!.Urls[0].Description == "Admin edit", "Admin can edit a selected team's URLs");
     result = await ControllerFor(custom).EditUrl(1, "https://own.example.com", "Own edit", "Dev", new() { "Renamed" });
@@ -256,6 +322,15 @@ try
     {
         var context = new DefaultHttpContext { User = TeamCookieEvents.PrincipalFor(team) };
         return new HomeController(store)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+            TempData = new TempDataDictionary(context, new MemoryTempDataProvider())
+        };
+    }
+    AdminController AdminControllerFor(Team team)
+    {
+        var context = new DefaultHttpContext { User = TeamCookieEvents.PrincipalFor(team) };
+        return new AdminController(store)
         {
             ControllerContext = new ControllerContext { HttpContext = context },
             TempData = new TempDataDictionary(context, new MemoryTempDataProvider())

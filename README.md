@@ -9,6 +9,8 @@ A simple .NET 8 app for storing and sharing URLs within teams.
 - Edit URLs, copy/open links, filter using project tags, and sort URLs in the admin dashboard. Click multiple project tags to include URLs from any selected project; All clears the filter.
 - No SQL Server, Entity Framework, database setup, or migrations.
 
+![URLBox dashboard with example links](docs/dashboard-demo.png)
+
 ## Run
 
 Configure the initial admin team in `src/URLBox.Presentation/appsettings.json`, or use environment variables `AdminTeam__Name` and `AdminTeam__Password`.

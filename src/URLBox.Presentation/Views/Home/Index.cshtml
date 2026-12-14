@@ -3,6 +3,10 @@
     ViewData["Title"] = ViewBag.TeamName ?? "Team login";
     var projects = (ViewBag.Projects as IEnumerable<ProjectViewModel> ?? Enumerable.Empty<ProjectViewModel>()).ToList();
     var authenticated = User.Identity?.IsAuthenticated == true;
+    var canSwitchTeams = ViewBag.CanSwitchTeams is true;
+    var allTeams = ViewBag.AllTeams is true;
+    var teams = ViewBag.Teams as IEnumerable<TeamOptionViewModel> ?? Enumerable.Empty<TeamOptionViewModel>();
+    var teamProjects = ViewBag.TeamProjects as IDictionary<string, List<ProjectViewModel>>;
     var environments = (ViewBag.Environments as IEnumerable<string> ?? Enumerable.Empty<string>()).ToList();
 }
 @if (!authenticated)
@@ -41,7 +45,27 @@ else
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
                 </button>
             }
-            <div class="card px-4 py-2 text-center d-flex justify-content-center"><h1 class="h5 mb-0">@ViewBag.TeamName</h1></div>
+            @if (canSwitchTeams)
+            {
+                <div class="dropdown d-flex">
+                    <button id="homeTeamSelector" type="button" class="card px-4 py-2 text-center justify-content-center team-selector" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Select team">
+                        <span class="h5 mb-0">@ViewBag.TeamName <i class="bi bi-chevron-down ms-2" aria-hidden="true"></i></span>
+                    </button>
+                    <div class="dropdown-menu team-selector-menu" aria-labelledby="homeTeamSelector">
+                        <a asp-action="Index" asp-route-teamId="all" class="dropdown-item @(allTeams ? "active" : "")" aria-current="@(allTeams ? "true" : null)">All teams</a>
+                        <div class="dropdown-divider"></div>
+                        @foreach (var option in teams)
+                        {
+                            var active = option.Id == (string?)ViewBag.TeamId;
+                            <a asp-action="Index" asp-route-teamId="@option.Id" class="dropdown-item @(active ? "active" : "")" aria-current="@(active ? "true" : null)">@option.Name</a>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card px-4 py-2 text-center d-flex justify-content-center"><h1 class="h5 mb-0">@ViewBag.TeamName</h1></div>
+            }
             @if (environments.Count > 5)
             {
                 <button type="button" class="btn environment-nav" data-environment-next aria-label="Next environments" title="Next environments" aria-controls="environmentColumns">
@@ -50,9 +74,12 @@ else
             }
         </div>
         <div class="team-toolbar-actions d-flex gap-2">
+            @if (!allTeams)
+            {
             <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#projectsModal">Projects</button>
             <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#environmentsModal">Environments</button>
             <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addUrlModal" disabled="@(projects.Count == 0 || environments.Count == 0)">Add URL</button>
+            }
         </div>
     </div>
     <div class="alert alert-info" id="projectFilterEmpty" role="status" hidden>No URLs match the selected projects.</div>
@@ -60,13 +87,17 @@ else
     {
         <div class="alert alert-@(ViewBag.StatusMessageType ?? "info")" role="alert">@message</div>
     }
-    @if (projects.Count == 0)
+    @if (!allTeams && projects.Count == 0)
     {
         <div class="alert alert-info">Create a project using the Projects button to add your first URL.</div>
     }
-    @if (environments.Count == 0)
+    @if (!allTeams && environments.Count == 0)
     {
         <div class="alert alert-info">Create your first environment using Environments to add URL columns.</div>
+    }
+    @if (allTeams && Model.Count == 0)
+    {
+        <div class="alert alert-info">No URLs across teams yet. Select a team to add URLs.</div>
     }
     <div class="environment-columns" id="environmentColumns" style="--environment-columns: @Math.Min(Math.Max(environments.Count, 1), 5); --environment-mobile-columns: @Math.Min(Math.Max(environments.Count, 1), 2)">
         @for (var environmentIndex = 0; environmentIndex < environments.Count; environmentIndex++)
@@ -76,23 +107,41 @@ else
                 <h2 class="h5 mb-3">@environment</h2>
                 @foreach (var url in Model.Where(u => u.Environment.Equals(environment, StringComparison.OrdinalIgnoreCase)))
                 {
+                    var badgeProjects = allTeams && teamProjects is not null ? teamProjects[url.TeamId] : projects;
                     <div class="card shadow-sm mb-3" data-project-entry data-projects="@System.Text.Json.JsonSerializer.Serialize(url.ProjectTags)">
                         <div class="card-body text-center">
+                            @if (allTeams)
+                            {
+                                <a asp-action="Index" asp-route-teamId="@url.TeamId" class="small d-inline-block mb-2">@url.TeamName</a>
+                            }
+                            @if (url.IsHidden)
+                            {
+                                <span class="badge text-bg-secondary mb-2">Hidden</span>
+                            }
                             <h3 class="h6">@url.Description</h3>
                             <div class="d-flex flex-wrap justify-content-center gap-1 mb-2">
-                                <partial name="_ProjectBadges" model="projects.Where(p => url.ProjectTags.Contains(p.Name))" />
+                                <partial name="_ProjectBadges" model="badgeProjects.Where(p => url.ProjectTags.Contains(p.Name))" />
                             </div>
                             <p class="small text-break text-muted">@url.UrlValue</p>
                             <div class="d-flex flex-wrap justify-content-center gap-1">
                                 <a href="@url.UrlValue" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary">Open</a>
                                 <button type="button" data-copy-url="@url.UrlValue" class="btn btn-sm btn-outline-secondary">Copy</button>
+                                @if (allTeams)
+                                {
+                                    <a asp-action="Index" asp-route-teamId="@url.TeamId" class="btn btn-sm btn-outline-primary">Manage team</a>
+                                }
+                                else
+                                {
                                 <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editUrlModal"
                                         data-url-id="@url.Id" data-url-team="@url.TeamId" data-url-value="@url.UrlValue" data-url-description="@url.Description"
                                         data-url-environment="@url.Environment" data-url-projects="@System.Text.Json.JsonSerializer.Serialize(url.ProjectTags)">Edit</button>
                                 <form asp-action="DeleteUrl" method="post" onsubmit="return confirm('Delete this URL?')">
                                     <input type="hidden" name="id" value="@url.Id" />
+                                    <input type="hidden" name="teamId" value="@url.TeamId" />
+                                    <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
                                     <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
                                 </form>
+                                }
                             </div>
                         </div>
                     </div>
@@ -100,9 +149,12 @@ else
             </div>
         }
     </div>
+    @if (!allTeams)
+    {
     <partial name="_ManageProjectsModal" model="projects" />
     <partial name="_ManageEnvironmentsModal" model="environments" />
     <partial name="_AddUrlModal" model="projects" />
     <partial name="_EditUrlModal" model="projects" />
+    }
     <script src="~/js/environment-navigation.js" asp-append-version="true" defer></script>
 }

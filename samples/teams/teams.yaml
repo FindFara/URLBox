@@ -1,0 +1,11 @@
+teams:
+- id: f1000000000000000000000000000001
+  name: Profit
+  passwordHash: AQAAAAIAAYagAAAAEN9cK1OUBj4mA10oBCrJAB8edBnysZ9Ma3kysh+zEEYukJh2NYVhBaSKkl0Ps8k+iQ==
+  isAdmin: false
+  sessionVersion: aacafda3490347ec9a73af417d8381ff
+- id: c1dca1978d1144a7afcd49456854dd67
+  name: admin
+  passwordHash: AQAAAAIAAYagAAAAEELH+mQPPXFyI8SsJ4fwGwiPdHRwtxHiPDdeCNLeBZT8FrveXP0SW8XsMcIqoq7RsQ==
+  isAdmin: true
+  sessionVersion: 004a358158c64e7ab876c38bbfc9665e
